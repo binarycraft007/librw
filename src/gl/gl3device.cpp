@@ -1247,7 +1247,7 @@ getFramebufferRect(Raster *frameBuffer)
 #ifdef LIBRW_SDL2
 		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
 #elif defined(LIBRW_SDL3)
-		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
+		SDL_GetWindowSizeInPixels(glGlobals.window, &r.w, &r.h);
 #elif defined(LIBRW_GLFW)
 		glfwGetFramebufferSize(glGlobals.window, &r.w, &r.h);
 #else
@@ -1652,6 +1652,7 @@ makeVideoModeList(SDL_DisplayID displayIndex, SDL_DisplayID *displays)
 
 	rwFree(glGlobals.modes);
 	glGlobals.modes = rwNewT(DisplayMode, num+(currentMode != NULL ? 1 : 0), ID_DRIVER | MEMDUR_EVENT);
+	glGlobals.numModes = 0;
 
 	if (currentMode) {
 		glGlobals.modes[0].mode = *currentMode;
@@ -1691,6 +1692,7 @@ openSDL3(EngineOpenParams *openparams)
 	SDL_DisplayID *displays = SDL_GetDisplays(&glGlobals.numDisplays);
 
 	if (glGlobals.currentDisplay >= glGlobals.numDisplays) {
+		SDL_free(displays);
 		RWERROR((ERR_GENERAL, SDL_GetError()));
 		return 0;
 	}
@@ -1728,7 +1730,8 @@ startSDL3(void)
 
 	mode = &glGlobals.modes[glGlobals.currentMode];
 
-	SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, glGlobals.numSamples);
+	if (glGlobals.numSamples > 1)
+		SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, glGlobals.numSamples);
 
 	int i;
 	for(i = 0; profiles[i].gl; i++){
@@ -2220,17 +2223,34 @@ deviceSystemSDL3(DeviceReq req, void *arg, int32 n)
 	case DEVICEGETCURRENTSUBSYSTEM:
 		return glGlobals.currentDisplay;
 
-	case DEVICESETSUBSYSTEM:
-		if (n >= glGlobals.numDisplays)
+	case DEVICESETSUBSYSTEM: {
+		int numDisplays = 0;
+		SDL_DisplayID *displays = SDL_GetDisplays(&numDisplays);
+		glGlobals.numDisplays = numDisplays;
+		if (displays == nil || n < 0 || n >= numDisplays) {
+			SDL_free(displays);
 			return 0;
+		}
 		glGlobals.currentDisplay = n;
+		makeVideoModeList(n, displays);
+		SDL_free(displays);
 		return 1;
+	}
 
 	case DEVICEGETSUBSSYSTEMINFO: {
-		const char *display_name = SDL_GetDisplayName(n);
+		int numDisplays = 0;
+		SDL_DisplayID *displays = SDL_GetDisplays(&numDisplays);
+		glGlobals.numDisplays = numDisplays;
+		if (displays == nil || n < 0 || n >= numDisplays) {
+			SDL_free(displays);
+			return 0;
+		}
+		const char *display_name = SDL_GetDisplayName(displays[n]);
+		SDL_free(displays);
 		if (display_name == nil)
 			return 0;
 		strncpy(((SubSystemInfo*)arg)->name, display_name, sizeof(SubSystemInfo::name));
+		((SubSystemInfo*)arg)->name[sizeof(SubSystemInfo::name)-1] = '\0';
 		return 1;
 	}
 
@@ -2242,13 +2262,13 @@ deviceSystemSDL3(DeviceReq req, void *arg, int32 n)
 		return glGlobals.currentMode;
 
 	case DEVICESETVIDEOMODE:
-		if(n >= glGlobals.numModes)
+		if(n < 0 || n >= glGlobals.numModes)
 			return 0;
 		glGlobals.currentMode = n;
 		return 1;
 
 	case DEVICEGETVIDEOMODEINFO:
-		if (n < 0)
+		if (n < 0 || n >= glGlobals.numModes)
 			return 0;
 		rwmode = (VideoMode*)arg;
 		rwmode->width = glGlobals.modes[n].mode.w;
