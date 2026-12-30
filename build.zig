@@ -25,7 +25,7 @@ pub fn build(b: *std.Build) void {
     librw.root_module.addCSourceFiles(.{
         .root = b.path("src"),
         .files = &librw_cpp_sources,
-        .flags = &.{"-std=c++11"},
+        .flags = &.{ "-std=c++11", "-fno-strict-aliasing" },
         .language = .cpp,
     });
     librw.root_module.addCSourceFiles(.{

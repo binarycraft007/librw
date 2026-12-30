@@ -208,34 +208,38 @@ skinUninstanceCB(Geometry *geo, InstanceDataHeader *header)
 	assert(0 && "can't uninstance");
 }
 
-static float skinMatrices[64*16];
+static Matrix skinMatrices[64];
 
 void
 uploadSkinMatrices(Atomic *a)
 {
 	int i;
 	Skin *skin = Skin::get(a->geometry);
-	Matrix *m = (Matrix*)skinMatrices;
+	Matrix *m = skinMatrices;
 	HAnimHierarchy *hier = Skin::getHierarchy(a);
 
 	if(hier){
-		Matrix *invMats = (Matrix*)skin->inverseMatrices;
-		Matrix tmp;
+		Matrix invMat, tmp;
 
 		assert(skin->numBones == hier->numNodes);
 		if(hier->flags & HAnimHierarchy::LOCALSPACEMATRICES){
 			for(i = 0; i < hier->numNodes; i++){
-				invMats[i].flags = 0;
-				Matrix::mult(m, &invMats[i], &hier->matrices[i]);
+				memcpy(&invMat, &skin->inverseMatrices[i*16], sizeof(Matrix));
+				invMat.flags = 0;
+				invMat.pad1 = invMat.pad2 = invMat.pad3 = 0;
+				Matrix::mult(m, &invMat, &hier->matrices[i]);
 				m++;
 			}
 		}else{
 			Matrix invAtmMat;
+			invAtmMat.setIdentity();
 			Matrix::invert(&invAtmMat, a->getFrame()->getLTM());
 			for(i = 0; i < hier->numNodes; i++){
-				invMats[i].flags = 0;
+				memcpy(&invMat, &skin->inverseMatrices[i*16], sizeof(Matrix));
+				invMat.flags = 0;
+				invMat.pad1 = invMat.pad2 = invMat.pad3 = 0;
 				Matrix::mult(&tmp, &hier->matrices[i], &invAtmMat);
-				Matrix::mult(m, &invMats[i], &tmp);
+				Matrix::mult(m, &invMat, &tmp);
 				m++;
 			}
 		}

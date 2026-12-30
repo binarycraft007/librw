@@ -540,6 +540,7 @@ Matrix::mult_(Matrix *dst, const Matrix *src1, const Matrix *src2)
 	dst->pos.x   = src1->pos.x*src2->right.x   + src1->pos.y*src2->up.x   + src1->pos.z*src2->at.x + src2->pos.x;
 	dst->pos.y   = src1->pos.x*src2->right.y   + src1->pos.y*src2->up.y   + src1->pos.z*src2->at.y + src2->pos.y;
 	dst->pos.z   = src1->pos.x*src2->right.z   + src1->pos.y*src2->up.z   + src1->pos.z*src2->at.z + src2->pos.z;
+	dst->pad1 = dst->pad2 = dst->pad3 = 0;
 }
 
 void
@@ -564,6 +565,7 @@ Matrix::invertOrthonormal(Matrix *dst, const Matrix *src)
 	               src->pos.y*src->at.y +
 	               src->pos.z*src->at.z);
 	dst->flags = TYPEORTHONORMAL;
+	dst->pad1 = dst->pad2 = dst->pad3 = 0;
 }
 
 Matrix*
@@ -591,7 +593,8 @@ Matrix::invertGeneral(Matrix *dst, const Matrix *src)
 	dst->pos.x = -(src->pos.x*dst->right.x + src->pos.y*dst->up.x + src->pos.z*dst->at.x);
 	dst->pos.y = -(src->pos.x*dst->right.y + src->pos.y*dst->up.y + src->pos.z*dst->at.y);
 	dst->pos.z = -(src->pos.x*dst->right.z + src->pos.y*dst->up.z + src->pos.z*dst->at.z);
-	dst->flags &= ~IDENTITY;
+	dst->flags = 0;
+	dst->pad1 = dst->pad2 = dst->pad3 = 0;
 	return dst;
 }
 

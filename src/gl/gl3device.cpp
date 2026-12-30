@@ -550,7 +550,7 @@ setAddressU(uint32 stage, int32 addressing)
 		Raster *raster = rwStateCache.texstage[stage].raster;
 		if(raster){
 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
-			if(natras->addressU == addressing){
+			if(natras->addressU != addressing){
 				setActiveTexture(stage);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, addressConvMap[addressing]);
 				natras->addressU = addressing;
@@ -567,7 +567,7 @@ setAddressV(uint32 stage, int32 addressing)
 		Raster *raster = rwStateCache.texstage[stage].raster;
 		if(raster){
 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, rwStateCache.texstage[stage].raster, nativeRasterOffset);
-			if(natras->addressV == addressing){
+			if(natras->addressV != addressing){
 				setActiveTexture(stage);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, addressConvMap[addressing]);
 				natras->addressV = addressing;
@@ -1051,14 +1051,15 @@ setLights(WorldLights *lightData)
 		}
 	}
 
-	uniformObject.lightParams[n].type = 0.0f;
+out:
+	if(n < MAX_LIGHTS)
+		uniformObject.lightParams[n].type = 0.0f;
 
 	setUniform(u_ambLight, &uniformObject.ambLight);
 	setUniform(u_lightParams, uniformObject.lightParams);
 	setUniform(u_lightPosition, uniformObject.lightPosition);
 	setUniform(u_lightDirection, uniformObject.lightDirection);
 	setUniform(u_lightColor, uniformObject.lightColor);
-out:
 	objectDirty = 1;
 	return bits;
 }
@@ -1398,11 +1399,15 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
 		mask |= GL_STENCIL_BUFFER_BIT;
 	glDepthMask(GL_TRUE);
 	glClear(mask);
-	glDepthMask(rwStateCache.zwrite);
+	glDepthMask(oldGlState.depthMask);
 
 	if(setScissor)
 		glDisable(GL_SCISSOR_TEST);
 }
+
+#ifdef LIBRW_SDL3
+static int sdl3SwapInterval = -1;
+#endif
 
 static void
 showRaster(Raster *raster, uint32 flags)
@@ -1417,10 +1422,11 @@ showRaster(Raster *raster, uint32 flags)
 		SDL_GL_SetSwapInterval(0);
 	SDL_GL_SwapWindow(glGlobals.window);
 #elif defined(LIBRW_SDL3)
-	if(flags & Raster::FLIPWAITVSYNCH)
-		SDL_GL_SetSwapInterval(1);
-	else
-		SDL_GL_SetSwapInterval(0);
+	int interval = (flags & Raster::FLIPWAITVSYNCH) ? 1 : 0;
+	if(interval != sdl3SwapInterval){
+		SDL_GL_SetSwapInterval(interval);
+		sdl3SwapInterval = interval;
+	}
 	SDL_GL_SwapWindow(glGlobals.window);
 #elif defined(LIBRW_GLFW)
 	if(flags & Raster::FLIPWAITVSYNCH)
@@ -1730,8 +1736,17 @@ startSDL3(void)
 
 	mode = &glGlobals.modes[glGlobals.currentMode];
 
-	if (glGlobals.numSamples > 1)
+	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+
+	if (glGlobals.numSamples > 1) {
+		SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
 		SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, glGlobals.numSamples);
+	}
 
 	int i;
 	for(i = 0; profiles[i].gl; i++){
@@ -1779,6 +1794,7 @@ startSDL3(void)
 	glGlobals.presentHeight = 0;
 	glGlobals.presentOffX = 0;
 	glGlobals.presentOffY = 0;
+	sdl3SwapInterval = -1;
 	return 1;
 }
 
