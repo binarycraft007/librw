@@ -8,3 +8,6 @@ librw.vcxproj.user
 librw.VC.db
 librw.VC.VC.opendb
 imgui.ini
+zig-out
+zig-pkg
+.zig-cache
